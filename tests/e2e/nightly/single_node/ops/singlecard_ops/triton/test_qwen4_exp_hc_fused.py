@@ -102,7 +102,7 @@ def test_compiled_textgr_matches_cann_across_batch_sizes(enable_internal_format,
     compiled = torch.compile(forward, backend="eager", dynamic=True, fullgraph=True)
 
     # Warm up from the larger batch before exercising the decode cutoff.
-    for tokens in (32, 8, 9, 1):
+    for tokens in (32, 17, 16, 12, 9, 8, 1):
         residual = torch.randn((tokens, 8192), device="npu", dtype=torch.bfloat16)
         if not module.use_combine:
             assert_textgr_close(compiled(residual), cann_reference(module, residual))
@@ -117,16 +117,17 @@ def test_compiled_textgr_matches_cann_across_batch_sizes(enable_internal_format,
         assert_textgr_close(compiled(residual, previous, injection), expected)
 
 
+@pytest.mark.parametrize("tokens", [8, 12, 16])
 @torch.inference_mode()
-def test_textgr_graph_replay_matches_cann_after_weight_reload(enable_internal_format):
+def test_textgr_graph_replay_matches_cann_after_weight_reload(enable_internal_format, tokens):
     torch.manual_seed(21794)
     module = make_hc(True, hidden_size=2048, lowrank=256)
     if not module.prepare_textgr_nz_weights():
         pytest.skip("Requires A3 BF16 TextGR NZ weights")
     compiled = torch.compile(module.combine_and_mix, backend="eager", dynamic=True, fullgraph=True)
-    residual = torch.randn((8, 8192), device="npu", dtype=torch.bfloat16)
-    previous = torch.randn((8, 2048), device="npu", dtype=torch.bfloat16)
-    injection = torch.rand((8, 4), device="npu", dtype=torch.bfloat16) * 2
+    residual = torch.randn((tokens, 8192), device="npu", dtype=torch.bfloat16)
+    previous = torch.randn((tokens, 2048), device="npu", dtype=torch.bfloat16)
+    injection = torch.rand((tokens, 4), device="npu", dtype=torch.bfloat16) * 2
     inputs = residual, previous, injection
     expected = cann_reference(module, *inputs)
     compiled(*inputs)
